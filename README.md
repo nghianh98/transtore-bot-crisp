@@ -4,7 +4,7 @@ Bot AI trả lời khách trên Crisp khi team offline, kiểu Intercom Fin. Ch�
 
 | Worker | Dùng để | Admin | Dữ liệu (KV) |
 |---|---|---|---|
-| `transtore-bot-prod` | Bot thật, deploy từ repo này | https://transtore-bot-prod.transtore.workers.dev/admin | `transtore-bot-kb` |
+| `transtore-bot-crisp` | Bot thật, deploy từ repo này | https://transtore-bot-crisp.transtore.workers.dev/admin | `transtore-bot-kb` |
 | `transtore-bot` | Bot cũ, sửa trên dashboard. **Đã tắt** (không URL, không cron), giữ nguyên code, khoá và lịch sử. Không xoá. | | `transtore-bot-kb` |
 
 Muốn thử code trước khi đưa lên: chạy ở máy (`npm run dev`) và dùng khung Test the bot.
@@ -110,7 +110,7 @@ Lưu ý:
 
 ### Tự deploy khi push lên GitHub
 
-Repo GitHub `nghianh98/bot_crisp` được nối với worker `transtore-bot-prod` (dashboard Cloudflare → Workers & Pages → `transtore-bot-prod` → Settings → Builds). Mỗi lần push lên nhánh `main`, Cloudflare tự cài thư viện, build giao diện rồi chạy `npx wrangler deploy`: **bot thật đổi ngay**.
+Repo GitHub `nghianh98/transtore-bot-crisp` được nối với worker `transtore-bot-crisp` (dashboard Cloudflare → Workers & Pages → `transtore-bot-crisp` → Settings → Builds). Mỗi lần push lên nhánh `main`, Cloudflare tự cài thư viện, build giao diện rồi chạy `npx wrangler deploy`: **bot thật đổi ngay**.
 
 - Commit ở máy chưa đổi gì trên bot. Push lên `main` mới đổi, nên chỉ push những gì đã thử xong.
 - Xem từng lần build chạy được hay lỗi: tab Deployments của worker. Build lỗi thì bot giữ nguyên bản đang chạy.
@@ -141,7 +141,7 @@ npx wrangler secret put CRISP_KEY
 npx wrangler secret put CRISP_HOOK_SECRET
 ```
 
-Rồi vào admin → Settings → AI chọn nhà cung cấp AI (Claude hoặc OpenAI), nhập khoá của bên đó và chọn model, và đổi webhook production trong Crisp Marketplace sang `https://transtore-bot-prod.transtore.workers.dev/crisp/hooks`. Bot mode đang là Off: bật lại ở admin khi mọi thứ sẵn sàng.
+Rồi vào admin → Settings → AI chọn nhà cung cấp AI (Claude hoặc OpenAI), nhập khoá của bên đó và chọn model, và đổi webhook production trong Crisp Marketplace sang `https://transtore-bot-crisp.transtore.workers.dev/crisp/hooks`. Bot mode đang là Off: bật lại ở admin khi mọi thứ sẵn sàng.
 
 ## Xem log bot đang chạy
 

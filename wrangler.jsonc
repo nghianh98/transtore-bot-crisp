@@ -1,7 +1,7 @@
 {
   // Bot production. Bot cũ "transtore-bot" (code sửa trên dashboard) đã ẩn ngày 13/11/2026: tắt URL workers.dev và cron,
   // giữ nguyên code, khoá và lịch sử deploy để quay lại khi cần. Không config nào ở đây deploy vào nó nữa.
-  "name": "transtore-bot-prod",
+  "name": "transtore-bot-crisp",
   "main": "src/worker.js",
   // Đẩy lên y nguyên từng file trong src/ (không gộp), để editor trên dashboard vẫn thấy đúng cây thư mục.
   "no_bundle": true,
