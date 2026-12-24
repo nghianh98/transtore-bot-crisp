@@ -67,8 +67,10 @@ export default {
     // Mỗi phút: tiếp tục / bắt đầu đồng bộ kiến thức khi tới hạn, và gửi lời nhắc khách tới hạn. Lúc rảnh chỉ tốn 1 lần đọc KV và 1 lần đọc hàng đợi.
     ctx.waitUntil(cronSync(env).catch((e) => console.error("[kb] Lỗi:", e?.stack || e)));
     ctx.waitUntil(processFollowups(env, { reply: respond }).catch((e) => console.error("[followup] Lỗi:", e?.stack || e)));
-    // Sau mỗi lần sync có thay đổi: tạo dần vector cho ô search của help center (search.js). Lúc rảnh tốn 1 lần đọc KV.
-    ctx.waitUntil(stepVectors(env).catch((e) => console.error("[search] Lỗi:", e?.stack || e)));
+    // Sau mỗi lần sync có thay đổi: tạo dần vector cho ô search của help center (search.js), 2 phút một lần
+    // (KV cần tới ~1 phút để mọi nơi thấy bản vừa ghi). Lúc rảnh tốn 1 lần đọc KV.
+    if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 2 === 0)
+      ctx.waitUntil(stepVectors(env).catch((e) => console.error("[search] Lỗi:", e?.stack || e)));
   },
 };
 
