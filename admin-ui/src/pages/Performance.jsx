@@ -47,6 +47,7 @@ export default function Performance() {
   const maxOut = Math.max(1, ...outcomes.map((o) => o[1]));
   const bot = a.bot;
   const u = a.usage;
+  const sr = a.search; // help center search: how often it asked the AI
   const days = a.days.filter((d) => d.customers || d.involved);
   const did = [
     ["Answers sent", bot.answers],
@@ -305,6 +306,15 @@ export default function Performance() {
               bot and syncing the help center. The cost is an estimate from list prices on 27 Nov 2026, with no discounts, so it isn't a bill.
               {u.since ? ` The first call was counted on ${fmtDay(u.since)}.` : ""}
             </p>
+            {sr && (sr.on || sr.calls > 0) && (
+              <p className="note">
+                Help center search: in {n(sr.calls)} of these calls the AI was asked to understand what a customer typed in the search box
+                {sr.errors ? ` (${n(sr.errors)} of them failed)` : ""}. Each question is asked once; after that the search remembers it.{" "}
+                {sr.on
+                  ? `The limit is ${n(sr.perDay)} new questions a day${sr.fullDays ? `, reached on ${n(sr.fullDays)} ${sr.fullDays === 1 ? "day" : "days"} this month` : ""}. Past the limit the search still works, without the AI.`
+                  : "This step is switched off now, so the search works without the AI."}
+              </p>
+            )}
           </>
         ) : (
           <div className="rows">

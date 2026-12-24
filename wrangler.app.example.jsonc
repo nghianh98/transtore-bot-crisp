@@ -38,6 +38,9 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Conversation"] }, { "tag": "v2", "new_sqlite_classes": ["Store"] }],
   // Workers AI: đổi chữ thành vector cho ô search theo nghĩa của help center (src/search.js, GET /search).
   // Dùng hạn mức miễn phí theo ngày của tài khoản. Bỏ mục này thì /search báo 503, bot vẫn chạy như cũ.
+  // Câu khách gõ mà vector chưa chắc thì ô search nhờ AI của bot (khoá và model cho việc phụ ở /admin → Settings → AI) hiểu câu hỏi:
+  // tốn tiền AI như một lượt việc phụ của chat, tối đa 100 câu mới mỗi ngày. Đổi hạn mức: thêm biến SEARCH_AI_PER_DAY (một con số)
+  // ở Cloudflare → Settings → Variables. Tắt hẳn: thêm biến SEARCH_AI = off (ô search vẫn chạy bằng vector).
   "ai": { "binding": "AI" },
   "kv_namespaces": [
     {

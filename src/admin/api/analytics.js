@@ -1,6 +1,7 @@
 // @ts-nocheck  (JavaScript thuần: tắt phần kiểm tra kiểu TypeScript của trình sửa code Cloudflare)
 // API trang quản trị: Performance (số liệu tháng), Conversations (nhật ký) và Suggestions.
 import { loadUsage } from "../../usage.js";
+import { searchUsage } from "../../search.js";
 import { callAI, productLine } from "../../ai.js";
 import { unscheduleFollowups } from "../../followup.js";
 import { crisp, isTeamReply } from "../../crisp.js";
@@ -71,6 +72,7 @@ export async function apiAnalytics(env, month) {
     classified: Object.keys(s.cls).length,
     topics: Object.values(topics).sort((a, b) => b.conv - a.conv),
     usage: await loadUsage(env, month), // AI đã dùng trong tháng (usage.js)
+    search: await searchUsage(env, month), // trong đó, số lượt ô search của help center nhờ AI hiểu câu hỏi (search.js)
   };
 }
 

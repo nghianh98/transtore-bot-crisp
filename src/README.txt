@@ -16,7 +16,8 @@ conversation.js     Durable Object của từng hội thoại: gộp tin gửi l
 runner.js           Giao việc trả lời cho conversation.js (thiếu binding CONV thì bot trả lời theo cách cũ, trong 30 giây)
 store.js            Đọc/ghi dữ liệu nhiều hội thoại cùng sửa (hàng đợi nhắc khách, số liệu, nhật ký) mà không đè nhau
 store-object.js     Durable Object giữ các dữ liệu đó (thiếu binding STORE thì dùng KV như cũ)
-search.js           Ô search của help center: GET /search?q=... tìm theo NGHĨA (Workers AI, binding AI): vector từng mục của bài + reranker chấm lại; tạo vector sau mỗi lần sync
+search.js           Ô search của help center: GET /search?q=... tìm theo NGHĨA (Workers AI, binding AI): vector từng mục của bài + reranker chấm lại; tạo vector sau mỗi lần sync.
+                    Câu chưa chắc thì nhờ AI của bot (callAI, model cho việc phụ) hiểu câu hỏi rồi tìm lại; có hạn mức ngày, tắt bằng biến SEARCH_AI = off
 retrieval.js        Help center lớn: chọn các bài sát câu hỏi nhất để đưa vào prompt (bảng tra kb:index tạo lúc sync)
 ai.js               Soạn prompt, gọi AI (callAI: OpenAI hoặc Claude, theo Settings → AI), chọn tag
 openai.js           Gọi OpenAI (Responses API)
