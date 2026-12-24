@@ -276,7 +276,7 @@ export async function imageText(env, img, title, budget) {
   try {
     const r = await callAI(env, {
       instructions: `You read images from the help center of ${productLine(env)}, so that a support bot can answer customers' questions from them.
-Write down the information in the image that a customer could ask about: names in lists (apps, plans, languages, countries…), table rows, settings and their values, menu paths, page titles, button and field labels.
+Write down the information in the image that a customer could ask about: names in lists (apps, plans, options, countries…), table rows, settings and their values, menu paths, page titles, button and field labels.
 - Plain text, one item per line. For cards or list entries write "Name: short description".
 - Skip the browser frame and the navigation around the screen (side bar icons, top bar), decorative pictures and anything you cannot read.
 - Do not describe colors or layout, and never guess text you cannot read.

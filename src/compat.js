@@ -39,8 +39,8 @@ const V1 = {
     "impact: say whether a live storefront is affected. details: include the store URL and theme when the customer gave them. next_step can be, for example, to check the app embed on the store.",
   utcOffset: "7",
   testQuestions: [
-    "How do I add a new language?",
-    "Why does my store show the wrong currency on mobile?",
+    "How do I set up the app?",
+    "Why is the app not showing on my store?",
     "I was charged twice this month, I want a refund",
     "Your app broke my store!! Fix it now",
     "Can I talk to a real person?",
