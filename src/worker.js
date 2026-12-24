@@ -15,6 +15,7 @@
  * Code Worker chia nhiều file, không gộp: mỗi file trong src/ là 1 file trên Cloudflare.
  *   worker.js      cổng vào (file này)
  *   bot.js, ai.js, followup.js, knowledge.js, ...   phần bot
+ *   search.js      GET /search: tìm bài theo nghĩa cho ô search của help center
  *   admin/         API và đăng nhập của trang quản trị
  * Giao diện trang quản trị (React) nằm ngoài src/, ở thư mục admin-ui/: xem admin/ui.js.
  */
@@ -28,6 +29,7 @@ import { cfg, withConfig } from "./config.js";
 import { freshTimestamp, verifySignature } from "./crisp.js";
 import { processFollowups } from "./followup.js";
 import { cronSync } from "./knowledge.js";
+import { searchArticles, stepVectors } from "./search.js";
 
 // Durable Object lo việc trả lời từng hội thoại (không bị giới hạn 30 giây sau webhook): xem conversation.js
 export { Conversation } from "./conversation.js";
@@ -40,6 +42,8 @@ export default {
     const p = url.pathname;
 
     if (request.method === "POST" && p === "/crisp/hooks") return onHook(request, env, ctx);
+    // Ô search của help center: tìm bài theo nghĩa (search.js). Không cần đăng nhập, chỉ đọc tên và link bài.
+    if (request.method === "GET" && p === "/search") return searchArticles(env, request, url);
     if (p === "/login" && request.method === "POST") return login(env, url, request);
     if (p === "/logout") return logout(url);
     if (p === "/admin" || p === "/admin/") {
@@ -63,6 +67,8 @@ export default {
     // Mỗi phút: tiếp tục / bắt đầu đồng bộ kiến thức khi tới hạn, và gửi lời nhắc khách tới hạn. Lúc rảnh chỉ tốn 1 lần đọc KV và 1 lần đọc hàng đợi.
     ctx.waitUntil(cronSync(env).catch((e) => console.error("[kb] Lỗi:", e?.stack || e)));
     ctx.waitUntil(processFollowups(env, { reply: respond }).catch((e) => console.error("[followup] Lỗi:", e?.stack || e)));
+    // Sau mỗi lần sync có thay đổi: tạo dần vector cho ô search của help center (search.js). Lúc rảnh tốn 1 lần đọc KV.
+    ctx.waitUntil(stepVectors(env).catch((e) => console.error("[search] Lỗi:", e?.stack || e)));
   },
 };
 

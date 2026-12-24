@@ -56,6 +56,9 @@
   // nhưng dữ liệu đã ghi vào STORE sẽ không được đọc nữa.
   "durable_objects": { "bindings": [{ "name": "CONV", "class_name": "Conversation" }, { "name": "STORE", "class_name": "Store" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Conversation"] }, { "tag": "v2", "new_sqlite_classes": ["Store"] }],
+  // Workers AI: đổi chữ thành vector cho ô search theo nghĩa của help center (src/search.js, GET /search).
+  // Dùng hạn mức miễn phí theo ngày của tài khoản. Bỏ mục này thì /search báo 503, bot vẫn chạy như cũ.
+  "ai": { "binding": "AI" },
   "kv_namespaces": [
     {
       "id": "8dfd5426a1414f89a37d1b2fe4a80237",

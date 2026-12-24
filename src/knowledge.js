@@ -492,5 +492,7 @@ export async function rebuildKnowledge(env, { urls = null, listHash = null, kbCf
     .map((a) => ({ id: a.id, ...(splitArticles(values[keep.indexOf("page:" + a.id)])[0] || { url: a.url, title: a.title, body: "" }) }));
   await putJSON(env, INDEX_KEY, buildIndex(docs));
   await putJSON(env, "kb:meta", next);
+  // Báo cho search.js tạo lại vector của các bài vừa đổi (ô search theo nghĩa của help center). Không có binding AI thì bỏ qua.
+  if (env.AI) await env.KB.put("kb:vec:todo", "1");
   return next;
 }
