@@ -79,6 +79,7 @@ const AI_PER_MINUTE = 6; // mỗi IP
 const AI_AT_ONCE = 4; // số lượt gọi AI cùng lúc của một máy chạy Worker
 const PLAN_KEEP = 200; // số cách hiểu lưu lại (câu mới nhất trước)
 const PLAN_DAYS = 14; // cách hiểu cũ hơn thì hỏi lại AI (help center có thể đã đổi)
+const MISS_DAYS = 2; // riêng câu AI cho là "không thuộc help center" chỉ nhớ chừng này: help center có thể vừa có bài mới, hoặc AI đã hiểu sai
 const PLAN_V = 1;
 const PLANS = "search:plans"; // { v, items: { <mã của câu đã chuẩn hoá>: { t, ok, q, w, a } } }, lưu qua store.js
 const aiUsageKey = (month) => `search:ai:${month}`; // { days: { "24": { n: lượt gọi AI, e: lượt lỗi, full: đã chạm hạn mức } } }
@@ -271,7 +272,9 @@ export async function stepVectors(env) {
       rows.push({ id: d.id, u: d.url, t: d.title, s: sig(d), c: m.c });
       vectors.push(...m.vectors);
       texts.push(...m.texts);
-    } else if (fresh(d) && dim === old.dim) {
+    } else if (have.has(d.id) && dim === old.dim) {
+      // Bài không đổi, hoặc bài đã đổi nhưng chưa tới lượt đọc lại: giữ các đoạn đang có (bài đã đổi thì tạm dùng chữ cũ),
+      // để không bài nào biến mất khỏi ô search trong lúc chờ
       const h = have.get(d.id);
       rows.push(h.r);
       vectors.push(old.data.subarray(h.v, h.v + h.r.c.length * old.dim));
@@ -388,7 +391,12 @@ export const forget = () => {
 };
 
 const isLocal = (origin) => /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-const isEnglish = (s) => /^[\x20-\x7e]+$/.test(s);
+// Câu "tiếng Anh" để reranker đọc: mọi CHỮ CÁI đều thuộc bảng chữ cái tiếng Anh. Dấu câu thì không tính:
+// điện thoại và văn bản dán vào hay có dấu nháy cong (’ “ ”), gạch dài (– —), ký hiệu (€ ™)…, câu vẫn là tiếng Anh.
+const isEnglish = (s) => !/[^\x00-\x7f]/.test(s.replace(/[^\p{L}]+/gu, ""));
+// Câu ngắn quá thì chưa tìm (khách còn đang gõ). Chữ Hán, kana, Hangul: 2 ký tự đã là một từ; chữ khác cần 3.
+const DENSE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const tooShort = (s) => s.length < (DENSE.test(s) ? 2 : 3);
 // Chữ đưa cho reranker đọc: tên bài, tên mục rồi nội dung của đoạn
 const passage = (c) => [c.title, c.heading, c.text.slice(0, CHUNK_CHARS)].filter(Boolean).join("\n") || c.url;
 
@@ -504,7 +512,7 @@ export function normPlan(r, ids, q, now) {
   return { t: now, ok: 1, q: clip(r.question, 300) || q, w: [...new Set(terms.filter(Boolean))].slice(0, 6), a };
 }
 
-const freshPlan = (p, now) => !!p && now - p.t < PLAN_DAYS * 86400000;
+const freshPlan = (p, now) => !!p && now - p.t < (p.ok ? PLAN_DAYS : MISS_DAYS) * 86400000;
 const plansOf = (doc) => (doc?.v === PLAN_V && doc.items && typeof doc.items === "object" ? doc.items : {});
 
 async function loadPlans(env, now) {
@@ -639,7 +647,7 @@ async function understand(env, mem, q, asked, cands, { call, ip, now }) {
     if (!plan) return { how: "limit" };
     how = "asked";
   }
-  let list = planned.get(id);
+  let list = how === "asked" ? null : planned.get(id); // AI vừa trả lời: bỏ kết quả đã nhớ theo cách hiểu cũ (nếu có)
   if (!list) {
     list = await applyPlan(env, mem.vectors, cands, plan);
     if (planned.size > 300) planned.clear();
@@ -734,7 +742,7 @@ export async function searchArticles(env, request, url) {
     const q = clip(url.searchParams.get("q"), 200);
     const asked = normQuery(q);
     const debug = url.searchParams.get("debug") === "1";
-    if (asked.length < 3 || !mem.vectors.rows.length) return json({ results: [], articles: debug ? mem.vectors.rows.length : undefined }, 200, cors);
+    if (tooShort(asked) || !mem.vectors.rows.length) return json({ results: [], articles: debug ? mem.vectors.rows.length : undefined }, 200, cors);
     // Reranker chỉ giỏi tiếng Anh: câu có chữ khác (tiếng Việt có dấu…) thì chỉ xếp theo vector
     const english = isEnglish(q);
     const forced = !english && debug && url.searchParams.get("rerank") === "1";
