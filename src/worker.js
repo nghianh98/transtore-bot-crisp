@@ -43,7 +43,7 @@ export default {
 
     if (request.method === "POST" && p === "/crisp/hooks") return onHook(request, env, ctx);
     // Ô search của help center: tìm bài theo nghĩa (search.js). Không cần đăng nhập, chỉ đọc tên và link bài.
-    if (request.method === "GET" && p === "/search") return searchArticles(env, request, url);
+    if (request.method === "GET" && p === "/search") return searchArticles(env, request, url, ctx);
     if (p === "/login" && request.method === "POST") return login(env, url, request);
     if (p === "/logout") return logout(url);
     if (p === "/admin" || p === "/admin/") {

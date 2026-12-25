@@ -47,7 +47,11 @@
   // Giờ làm việc không đặt ở đây nữa: team chọn trên /admin → Settings → Working hours (lưu trong KV).
   // Biến BUSINESS_HOURS cũ đã xoá trên dashboard ngày 21/11/2026; để lại ở đây thì mỗi lần deploy nó lại được tạo ra.
   // Email hỗ trợ điền trên /admin → Settings (lưu trong KV), không đặt ở đây.
-  "vars": {},
+  // SEARCH_AI_MODEL: model của bước "AI hiểu câu hỏi" trong ô search help center (src/search.js). Khách đang chờ kết quả nên cần model nhỏ, nhanh;
+  // model cho việc phụ trên /admin → Settings → AI không bị đổi, chat chạy như cũ. Phải là model của đúng nhà cung cấp đang chọn.
+  // Muốn ô search dùng lại model cho việc phụ: đổi giá trị thành "" rồi deploy (chỉ xoá dòng này thì biến vẫn còn trên Cloudflare, vì keep_vars).
+  // Model báo lỗi (sai tên, đổi nhà cung cấp) thì ô search tự dùng model cho việc phụ.
+  "vars": { "SEARCH_AI_MODEL": "claude-haiku-5-5" },
   // Mỗi hội thoại 1 Durable Object lo việc trả lời khách (src/conversation.js): không bị giới hạn 30 giây sau webhook,
   // nên AI được nghĩ kỹ hơn. Deploy tự tạo, không phải làm gì thêm trên dashboard. Dùng được cả gói Free (loại SQLite).
   // Bỏ 2 mục này thì bot vẫn chạy, theo cách cũ (trả lời trong 30 giây).
@@ -61,6 +65,7 @@
   // Câu khách gõ mà vector chưa chắc thì ô search nhờ AI của bot (khoá và model cho việc phụ ở /admin → Settings → AI) hiểu câu hỏi:
   // tốn tiền AI như một lượt việc phụ của chat, tối đa 100 câu mới mỗi ngày. Đổi hạn mức: thêm biến SEARCH_AI_PER_DAY (một con số)
   // ở Cloudflare → Settings → Variables. Tắt hẳn: thêm biến SEARCH_AI = off (ô search vẫn chạy bằng vector).
+  // Model riêng cho bước này: biến SEARCH_AI_MODEL (xem "vars" ở trên).
   "ai": { "binding": "AI" },
   "kv_namespaces": [
     {

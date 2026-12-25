@@ -58,6 +58,13 @@ const MIN_SCORE = 0.45; // bài đầu bảng thấp hơn mức này: coi như h
 const SPREAD = 0.05; // chỉ trả về bài không kém bài đầu bảng quá chừng này
 const SAME_ARTICLE = 0.02; // các mục của MỘT bài điểm sát nhau cỡ này: coi như cả bài khớp, lấy mục đứng trước trong bài
 const PER_MINUTE = 40; // mỗi IP tối đa chừng này lượt mỗi phút (đếm trong bộ nhớ, chỉ để chặn bớt spam)
+/* Hai model của Workers AI thường trả lời trong vài trăm ms, nhưng có lúc chậm hẳn (đã đo thấy một lượt 27 giây). Khách đang chờ, nên:
+   - reranker chỉ để cộng điểm: chưa chấm xong sau RERANK_MS thì lượt đó bỏ qua nó, xếp theo vector;
+   - lúc khách mở hộp search, help center gửi một lượt "đánh thức" (q rỗng): bot gọi thử hai model với một chữ, để câu thật tới thì
+     model đã sẵn sàng. Lượt này được trả lời ngay, hai model chạy tiếp ở nền; mỗi máy chạy Worker làm tối đa một lần mỗi WAKE_EVERY_MS. */
+const RERANK_MS = 1500;
+const WAKE_MS = 4000;
+const WAKE_EVERY_MS = 60000;
 const MEMORY_MS = 5 * 60 * 1000;
 
 /* AI hiểu câu hỏi (bước 3). Các ngưỡng "đã chắc" chọn theo điểm đo thật (xem điểm của từng câu bằng &debug=1):
@@ -71,6 +78,11 @@ const PICKS = 5; // số bài AI được chọn
 const PICK_BONUS = 0.06; // điểm cộng cho bài AI chọn đầu tiên; các bài chọn sau được ít dần
 const OUTLINE_CHARS = 18000; // mục lục đưa cho AI dài tối đa chừng này: dài hơn thì mỗi bài chỉ giữ vài tên mục đầu
 const AI_TIMEOUT_MS = 9000;
+/* Model của bước này. Mặc định là model cho việc phụ đã chọn trên /admin → Settings → AI. Khách đang chờ kết quả nên bước này cần nhanh:
+   khi model cho việc phụ là model lớn (chậm vài giây mỗi lượt), đặt biến SEARCH_AI_MODEL ở Cloudflare = tên một model nhỏ, nhanh
+   của ĐÚNG nhà cung cấp đang chọn; chat không bị ảnh hưởng. Model đó báo lỗi ngay (sai tên, khoá không dùng được, vừa đổi nhà cung cấp)
+   thì lượt đó hỏi lại bằng model cho việc phụ, và thôi dùng nó cho tới lần nạp bộ nhớ kế tiếp. */
+const FAST_FAIL_MS = 3000; // lỗi đến sau chừng này là lỗi vì chậm: không hỏi lại, khách đã chờ đủ lâu
 /* Hạn mức, để ô search không bao giờ ăn vào phần AI của chat: mỗi lượt gọi AI ở đây tính tiền vào đúng khoá AI của bot.
    AI_PER_DAY: số câu MỚI được nhờ AI mỗi ngày (câu đã có cách hiểu lưu sẵn không tính). Đổi bằng biến SEARCH_AI_PER_DAY ở Cloudflare;
    tắt hẳn bước này bằng biến SEARCH_AI = off. Hết hạn mức thì ô search chạy tiếp bằng bước 1 và 2. */
@@ -351,6 +363,13 @@ export const nearest = (store, qvec, n, perArticle) => pick(store, cosines(store
 
 const round = (x) => Math.round(x * 1000) / 1000;
 
+/** Chờ một việc tối đa ms; quá thì báo lỗi (việc đó vẫn chạy tiếp, kết quả của nó bị bỏ) */
+function within(work, ms, what) {
+  let timer;
+  const late = new Promise((_, fail) => (timer = setTimeout(() => fail(new Error(`${what} took longer than ${ms} ms`)), ms)));
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 /** Các đoạn ứng viên (có cos, rel nếu reranker đã đọc, pick = thứ tự AI chọn bài đó, 0 là bài chọn đầu tiên) → các bài trả về,
     bài sát câu hỏi nhất trước. Mỗi bài một dòng: điểm của bài là điểm đoạn cao nhất của nó (xem các ngưỡng ở đầu file).
     Bài AI chọn đầu tiên luôn có mặt nếu đủ điểm sàn, dù kém bài đầu bảng: AI hiểu câu hỏi theo cách vector không thấy được. */
@@ -375,7 +394,7 @@ export function choose(cands) {
 }
 
 // Bộ nhớ tạm của từng máy chạy Worker (mất khi máy đó nghỉ): đỡ đọc KV và đỡ gọi model cho câu vừa hỏi
-let memory = null; // { until, origin, vectors, conf, cap, ai, full, outline }
+let memory = null; // { until, origin, vectors, conf, cap, ai, model, full, outline, woke }
 const answers = new Map(); // câu hỏi → các đoạn ứng viên của bước 1 và 2
 const planned = new Map(); // mã của câu → các đoạn ứng viên sau bước 3
 const hits = new Map(); // ip → { n, until }
@@ -566,9 +585,9 @@ async function askAI(mem, id, q, ip, now) {
       return null;
     }
     mem.outline ||= outline(mem.vectors.rows);
-    let plan;
-    try {
-      const r = await callAI(e, {
+    // conf: cài đặt để gọi AI. Model cho việc phụ được đọc từ 2 biến dưới đây (config.js → sideModel), mỗi nhà cung cấp một biến.
+    const ask = (conf) =>
+      callAI(conf, {
         instructions: planPrompt(e, mem.outline.text),
         input: [{ role: "user", content: q }],
         cacheChars: Infinity,
@@ -579,6 +598,19 @@ async function askAI(mem, id, q, ip, now) {
         timeoutMs: AI_TIMEOUT_MS,
         side: true,
       });
+    let plan;
+    try {
+      const own = mem.model;
+      const began = Date.now();
+      let r;
+      try {
+        r = await ask(own ? { ...e, ANTHROPIC_SIDE_MODEL: own, OPENAI_SIDE_MODEL: own } : e);
+      } catch (err) {
+        if (!own || Date.now() - began > FAST_FAIL_MS) throw err;
+        console.warn(`[search] Model riêng của ô search (${own}) báo lỗi, dùng model cho việc phụ:`, err?.message || err);
+        mem.model = "";
+        r = await ask(e);
+      }
       plan = normPlan(r, mem.outline.ids, q, now);
     } catch (err) {
       await countToday(e, (d) => void (d.e = (d.e || 0) + 1)).catch(() => {});
@@ -616,10 +648,10 @@ async function applyPlan(env, store, cands, plan) {
   // Câu đã viết lại bằng chữ của help center: khách gõ tiếng gì thì reranker cũng đọc được
   if (isEnglish(plan.q) && list.length > 1) {
     try {
-      const rel = await rerank(env, plan.q, list.map(passage));
+      const rel = await within(rerank(env, plan.q, list.map(passage)), RERANK_MS, "the reranker");
       list.forEach((c, i) => (c.rel = Math.max(c.rel ?? 0, round(rel[i]))));
     } catch (e) {
-      console.warn("[search] Reranker lỗi, xếp theo vector:", e?.message || e);
+      console.warn("[search] Reranker lỗi hoặc chậm, xếp theo vector:", e?.message || e);
     }
   }
   for (const c of list) if (order.has(c.url)) c.pick = order.get(c.url);
@@ -701,9 +733,10 @@ export function excerpt(text, words, n = SNIPPET_CHARS) {
     để help center tìm tiếp theo từ khoá và tô đậm.
     Thêm &debug=1 để xem điểm của mọi đoạn ứng viên (cos, rel, pick, score) và cách hiểu của AI, không lọc ngưỡng;
     thêm &rerank=1 nữa để ép reranker đọc cả câu không phải tiếng Anh (chỉ để đo thử, khách không dùng tới). */
-export async function searchArticles(env, request, url) {
+export async function searchArticles(env, request, url, ctx) {
   const origin = request.headers.get("origin") || "";
   const now = Date.now();
+  const ms = {}; // thời gian của từng bước trong lượt này (xem bằng &debug=1), để biết bước nào chậm
   try {
     if (!memory || now > memory.until) {
       const e = await withConfig(env);
@@ -723,11 +756,14 @@ export async function searchArticles(env, request, url) {
         conf: e,
         cap,
         ai: cap > 0 && aiReady(e),
+        model: clip(env.SEARCH_AI_MODEL, 80), // model riêng của bước 3 (xem FAST_FAIL_MS); "" = model cho việc phụ
         full: false,
         outline: null,
+        woke: 0, // lần gần nhất gọi thử hai model theo lượt "đánh thức" của help center
       };
       answers.clear();
       planned.clear();
+      ms.load = Date.now() - now; // đọc cài đặt của bot và vector các bài vào bộ nhớ (vài phút một lần)
     }
     const mem = memory;
     // Trình duyệt chỉ được gọi từ chính help center của app (và localhost khi test ở máy)
@@ -742,6 +778,14 @@ export async function searchArticles(env, request, url) {
     const q = clip(url.searchParams.get("q"), 200);
     const asked = normQuery(q);
     const debug = url.searchParams.get("debug") === "1";
+    // Lượt "đánh thức" của help center (q rỗng, lúc khách mở hộp search): gọi thử hai model, kết quả không dùng
+    if (!q && fromSite && mem.vectors.rows.length && now - mem.woke > WAKE_EVERY_MS) {
+      mem.woke = now;
+      const woken = Promise.allSettled([embed(env, ["hello"]), rerank(env, "hello", ["hello"])]);
+      // Trả lời help center ngay, hai model chạy tiếp ở nền; nơi gọi không đưa ctx (test) thì chờ một lúc rồi thôi
+      if (ctx?.waitUntil) ctx.waitUntil(woken);
+      else await within(woken, WAKE_MS, "waking the models").catch(() => {});
+    }
     if (tooShort(asked) || !mem.vectors.rows.length) return json({ results: [], articles: debug ? mem.vectors.rows.length : undefined }, 200, cors);
     // Reranker chỉ giỏi tiếng Anh: câu có chữ khác (tiếng Việt có dấu…) thì chỉ xếp theo vector
     const english = isEnglish(q);
@@ -749,19 +793,25 @@ export async function searchArticles(env, request, url) {
     const key = forced ? asked + "\u0000rerank" : asked;
     let cands = answers.get(key);
     if (!cands) {
+      const start = Date.now();
       const [qvec] = await embed(env, [asked]);
+      ms.embed = Date.now() - start;
       if (qvec.length !== mem.vectors.dim) return json({ results: [] }, 200, cors);
       cands = nearest(mem.vectors, qvec, CANDIDATES, PER_ARTICLE);
+      let whole = true; // false: lượt này thiếu điểm của reranker, không giữ lại để câu sau được chấm đủ
       if ((english || forced) && cands.length > 1) {
+        const began = Date.now();
         try {
-          const rel = await rerank(env, q, cands.map(passage));
+          const rel = await within(rerank(env, q, cands.map(passage)), RERANK_MS, "the reranker");
           cands.forEach((c, i) => (c.rel = round(rel[i])));
         } catch (e) {
-          console.warn("[search] Reranker lỗi, xếp theo vector:", e?.message || e);
+          whole = false;
+          console.warn("[search] Reranker lỗi hoặc chậm, xếp theo vector:", e?.message || e);
         }
+        ms.rerank = Date.now() - began;
       }
       if (answers.size > 300) answers.clear();
-      answers.set(key, cands);
+      if (whole) answers.set(key, cands);
     }
     // Bước 3, chỉ khi hai bước trên chưa chắc. Chỉ lượt gọi từ chính help center kèm &ai=1 mới được gọi AI (tốn tiền);
     // lượt khác dùng cách hiểu đã lưu nếu có. Lỗi ở bước này không bao giờ làm mất kết quả của hai bước trên.
@@ -770,6 +820,7 @@ export async function searchArticles(env, request, url) {
     let plan = null;
     let how = "";
     if (state === "unsure") {
+      const began = Date.now();
       try {
         const call = fromSite && url.searchParams.get("ai") === "1";
         const r = await understand(env, mem, q, asked, cands, { call, ip, now });
@@ -779,6 +830,7 @@ export async function searchArticles(env, request, url) {
         how = "error";
         console.warn("[search] AI hiểu câu hỏi lỗi, dùng kết quả của vector:", e?.message || e);
       }
+      ms.ai = Date.now() - began; // cả bước 3: lượt gọi AI (nếu có) rồi tìm lại theo cách hiểu của nó
     }
     const words = wordsOf(`${q} ${plan?.q || ""} ${(plan?.w || []).join(" ")}`);
     const show = (c) => ({
@@ -800,7 +852,14 @@ export async function searchArticles(env, request, url) {
         articles: mem.vectors.rows.filter((r) => r.c.length).length,
         sections: mem.vectors.rows.reduce((n, r) => n + r.c.length, 0),
         version: VEC_V,
-        ai: { state, how, perDay: mem.cap, plan: plan && { covered: !!plan.ok, question: plan.q, terms: plan.w, articles: plan.a } },
+        ms: { ...ms, all: Date.now() - now },
+        ai: {
+          state,
+          how,
+          perDay: mem.cap,
+          model: mem.model || undefined,
+          plan: plan && { covered: !!plan.ok, question: plan.q, terms: plan.w, articles: plan.a },
+        },
       });
     }
     // Lượt AI lỗi hoặc hết hạn mức: đừng để trình duyệt nhớ, lần sau còn thử lại

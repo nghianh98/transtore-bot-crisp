@@ -41,6 +41,8 @@
   // Câu khách gõ mà vector chưa chắc thì ô search nhờ AI của bot (khoá và model cho việc phụ ở /admin → Settings → AI) hiểu câu hỏi:
   // tốn tiền AI như một lượt việc phụ của chat, tối đa 100 câu mới mỗi ngày. Đổi hạn mức: thêm biến SEARCH_AI_PER_DAY (một con số)
   // ở Cloudflare → Settings → Variables. Tắt hẳn: thêm biến SEARCH_AI = off (ô search vẫn chạy bằng vector).
+  // Bước này cần nhanh vì khách đang chờ kết quả: nếu model cho việc phụ là model lớn, thêm biến SEARCH_AI_MODEL = tên một model nhỏ, nhanh
+  // của đúng nhà cung cấp đang chọn (đặt trong "vars" của file này hoặc trên dashboard). Chat không bị ảnh hưởng.
   "ai": { "binding": "AI" },
   "kv_namespaces": [
     {
